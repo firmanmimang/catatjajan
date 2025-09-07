@@ -1,4 +1,5 @@
 import 'package:calendar_appbar/calendar_appbar.dart';
+import 'package:catat_jajan/core/theme_data_custom.dart';
 import 'package:catat_jajan/pages/setting_page.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -39,7 +40,7 @@ class _MainPageState extends State<MainPage> {
     return Scaffold(
       appBar: (_currentIndex == 0)
           ? CalendarAppBar(
-              accent: Colors.green,
+              accent: ThemeDataCustom.accentDarker,
               locale: 'id',
               backButton: false,
               firstDate: DateTime.now().subtract(Duration(days: 140)),
@@ -77,7 +78,7 @@ class _MainPageState extends State<MainPage> {
                   setState(() {});
                 });
           },
-          backgroundColor: Colors.green,
+          backgroundColor: ThemeDataCustom.primary,
           child: Icon(Icons.add),
         ),
       ),

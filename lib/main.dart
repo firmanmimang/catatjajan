@@ -1,3 +1,4 @@
+import 'package:catat_jajan/core/theme_data_custom.dart';
 import 'package:catat_jajan/pages/main_page.dart';
 import 'package:flutter/material.dart';
 
@@ -13,7 +14,11 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       home: MainPage(),
-      theme: ThemeData(primarySwatch: Colors.green, fontFamily: 'Montserrat'),
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(seedColor: ThemeDataCustom.primary),
+        fontFamily: 'Montserrat',
+      ),
     );
   }
 }

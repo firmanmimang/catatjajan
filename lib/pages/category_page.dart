@@ -1,5 +1,6 @@
+// ignore_for_file: use_build_context_synchronously
+
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:catat_jajan/models/database.dart';
 
 class CategoryPage extends StatefulWidget {
@@ -44,50 +45,105 @@ class _CategoryPageState extends State<CategoryPage> {
     if (category != null) {
       categoryNameController.text = category.name;
     }
+
+    final formKey = GlobalKey<FormState>();
+
     showDialog(
       context: context,
       builder: (BuildContext context) {
         return AlertDialog(
           content: SingleChildScrollView(
             child: Center(
-              child: Column(
-                children: [
-                  Text(
-                    (isExpense) ? "Add Income" : "Add Income",
-                    style: GoogleFonts.montserrat(
-                      fontSize: 18,
-                      color: (isExpense) ? Colors.red : Colors.green,
+              child: Form(
+                key: formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      (isExpense)
+                          ? (category != null ? "Edit Expense" : "Add Expense")
+                          : (category != null ? "Edit Income" : "Add Income"),
+                      style: TextStyle(
+                        fontSize: 18,
+                        color: (isExpense) ? Colors.red : Colors.green,
+                      ),
                     ),
-                  ),
-                  SizedBox(height: 10),
-                  TextFormField(
-                    controller: categoryNameController,
-                    decoration: InputDecoration(
-                      border: OutlineInputBorder(),
-                      hintText: "Name",
+                    SizedBox(height: 10),
+                    FormField(
+                      initialValue: categoryNameController.text,
+                      validator: (value) {
+                        if (value?.isEmpty == true) {
+                          return 'Name is required!';
+                        }
+                        return null;
+                      },
+                      builder: (field) => TextFormField(
+                        onChanged: (value) => field.didChange(value),
+                        forceErrorText: field.errorText,
+                        controller: categoryNameController,
+                        decoration: InputDecoration(
+                          border: UnderlineInputBorder(),
+                          hintText: "Name",
+                        ),
+                      ),
                     ),
-                  ),
-                  SizedBox(height: 10),
-                  ElevatedButton(
-                    onPressed: () {
-                      if (category == null) {
-                        insert(categoryNameController.text, isExpense ? 2 : 1);
-                      } else {
-                        update(category.id, categoryNameController.text);
-                      }
-                      Navigator.of(context, rootNavigator: true).pop('dialog');
-                      setState(() {});
-                      categoryNameController.clear();
-                    },
-                    child: Text("Save"),
-                  ),
-                ],
+                    SizedBox(height: 10),
+                    ElevatedButton(
+                      onPressed: () {
+                        if (formKey.currentState!.validate()) {
+                          if (category == null) {
+                            insert(
+                              categoryNameController.text,
+                              isExpense ? 2 : 1,
+                            );
+                          } else {
+                            update(category.id, categoryNameController.text);
+                          }
+                          Navigator.of(
+                            context,
+                            rootNavigator: true,
+                          ).pop('dialog');
+                          setState(() {});
+                          categoryNameController.clear();
+                        }
+                      },
+                      child: Text("Save"),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
         );
       },
     );
+  }
+
+  Future<bool> _confirmDelete(Category category) async {
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete category?'),
+        content: Text(
+          'This will remove “${category.name}”. This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton.tonal(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ButtonStyle(
+              foregroundColor: WidgetStateProperty.all<Color>(Colors.red),
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
   }
 
   @override
@@ -145,11 +201,40 @@ class _CategoryPageState extends State<CategoryPage> {
                                   children: [
                                     IconButton(
                                       icon: Icon(Icons.delete),
-                                      onPressed: () {
-                                        database.deleteCategoryRepo(
-                                          snapshot.data![index].id,
-                                        );
-                                        setState(() {});
+                                      onPressed: () async {
+                                        final cat = snapshot.data![index];
+                                        final ok = await _confirmDelete(cat);
+                                        if (!ok) return;
+
+                                        try {
+                                          await database.deleteCategoryRepo(
+                                            cat.id,
+                                          );
+                                          if (mounted) {
+                                            setState(() {}); // refresh list
+                                            ScaffoldMessenger.of(
+                                              context,
+                                            ).showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  'Deleted "${cat.name}".',
+                                                ),
+                                              ),
+                                            );
+                                          }
+                                        } catch (e) {
+                                          if (mounted) {
+                                            ScaffoldMessenger.of(
+                                              context,
+                                            ).showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  'Failed to delete: $e',
+                                                ),
+                                              ),
+                                            );
+                                          }
+                                        }
                                       },
                                     ),
                                     SizedBox(width: 10),
