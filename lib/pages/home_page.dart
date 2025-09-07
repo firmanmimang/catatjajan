@@ -1,5 +1,9 @@
+// ignore_for_file: use_build_context_synchronously
+
 import 'package:catat_jajan/models/cycle_totals.dart';
+import 'package:catat_jajan/pages/transaction_page.dart';
 import 'package:catat_jajan/utils/helper.dart';
+import 'package:catat_jajan/widgets/modal.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:catat_jajan/models/database.dart';
@@ -223,6 +227,10 @@ class _HomePageState extends State<HomePage> {
                             child: Card(
                               elevation: 10,
                               child: ListTile(
+                                contentPadding: EdgeInsets.only(
+                                  left: 16,
+                                  right: 8,
+                                ),
                                 leading: Container(
                                   decoration: BoxDecoration(
                                     color: Colors.white,
@@ -250,9 +258,70 @@ class _HomePageState extends State<HomePage> {
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(Icons.delete),
-                                    SizedBox(width: 10),
-                                    Icon(Icons.edit),
+                                    IconButton(
+                                      padding: EdgeInsets.all(0),
+                                      icon: Icon(Icons.delete),
+                                      onPressed: () async {
+                                        // optional confirm
+                                        final ok = await confirmDelete(
+                                          context,
+                                          snapshot
+                                              .data![index]
+                                              .transaction
+                                              .name,
+                                        );
+                                        if (!ok) return;
+
+                                        try {
+                                          await _db.deleteTransactionRepo(
+                                            snapshot
+                                                .data![index]
+                                                .transaction
+                                                .id,
+                                          );
+                                          if (!mounted) return;
+                                          setState(() {});
+                                          ScaffoldMessenger.of(
+                                            context,
+                                          ).showSnackBar(
+                                            const SnackBar(
+                                              content: Text(
+                                                'Transaction deleted',
+                                              ),
+                                            ),
+                                          );
+                                        } catch (e) {
+                                          if (!mounted) return;
+                                          ScaffoldMessenger.of(
+                                            context,
+                                          ).showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                'Failed to delete: $e',
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                      },
+                                    ),
+                                    IconButton(
+                                      padding: EdgeInsets.all(0),
+                                      icon: Icon(Icons.edit),
+                                      onPressed: () {
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (context) =>
+                                                TransactionPage(
+                                                  id: snapshot
+                                                      .data![index]
+                                                      .transaction
+                                                      .id,
+                                                ),
+                                          ),
+                                        );
+                                      },
+                                    ),
                                   ],
                                 ),
                               ),

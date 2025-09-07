@@ -7,7 +7,13 @@ class Transactions extends Table {
   IntColumn get categoryId => integer().references(Categories, #id)();
   IntColumn get amount => integer()();
   DateTimeColumn get transactionDate => dateTime()();
-  DateTimeColumn get createdAt => dateTime()();
-  DateTimeColumn get updatedAt => dateTime()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get deletedAt => dateTime().nullable()();
+
+  // Handy indexes for typical queries
+  List<Index> get indexes => [
+    Index('idx_tx_date', [transactionDate] as String),
+    Index('idx_tx_cat', [categoryId] as String),
+  ];
 }

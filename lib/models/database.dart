@@ -97,6 +97,16 @@ class AppDb extends _$AppDb {
     });
   }
 
+  Future<int> deleteTransactionRepo(int id) {
+    return (delete(transactions)..where((t) => t.id.equals(id))).go();
+  }
+
+  Future<int> softDeleteTransactionRepo(int id) {
+    return (update(transactions)..where((t) => t.id.equals(id))).write(
+      TransactionsCompanion(deletedAt: Value(DateTime.now())),
+    );
+  }
+
   // CRUD CUTOFF
   /// Insert or update the only row (id=1)
   Future<void> upsertCutOff(int day) async {

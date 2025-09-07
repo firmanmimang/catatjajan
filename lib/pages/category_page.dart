@@ -1,5 +1,7 @@
 // ignore_for_file: use_build_context_synchronously
 
+import 'package:catat_jajan/widgets/modal.dart';
+import 'package:drift/drift.dart' hide Column;
 import 'package:flutter/material.dart';
 import 'package:catat_jajan/models/database.dart';
 
@@ -26,8 +28,8 @@ class _CategoryPageState extends State<CategoryPage> {
           CategoriesCompanion.insert(
             name: name,
             type: type,
-            createdAt: now,
-            updatedAt: now,
+            createdAt: Value(now),
+            updatedAt: Value(now),
           ),
         );
     print(row);
@@ -119,33 +121,6 @@ class _CategoryPageState extends State<CategoryPage> {
     );
   }
 
-  Future<bool> _confirmDelete(Category category) async {
-    final result = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete category?'),
-        content: Text(
-          'This will remove “${category.name}”. This cannot be undone.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton.tonal(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: ButtonStyle(
-              foregroundColor: WidgetStateProperty.all<Color>(Colors.red),
-            ),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    return result ?? false;
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -203,7 +178,10 @@ class _CategoryPageState extends State<CategoryPage> {
                                       icon: Icon(Icons.delete),
                                       onPressed: () async {
                                         final cat = snapshot.data![index];
-                                        final ok = await _confirmDelete(cat);
+                                        final ok = await confirmDelete(
+                                          context,
+                                          cat.name,
+                                        );
                                         if (!ok) return;
 
                                         try {

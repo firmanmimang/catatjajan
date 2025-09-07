@@ -1,12 +1,14 @@
-import 'package:catat_jajan/core/theme_data_custom.dart';
 import 'package:catat_jajan/utils/helper.dart';
 import 'package:catat_jajan/utils/formater.dart';
+import 'package:drift/drift.dart' hide Column;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:catat_jajan/models/database.dart';
+// import your ThousandsFormatter + intParse helpers
 
 class TransactionPage extends StatefulWidget {
-  const TransactionPage({super.key});
+  final int? id; // if not null => edit
+  const TransactionPage({super.key, this.id});
 
   @override
   State<TransactionPage> createState() => _TransactionPageState();
@@ -14,33 +16,79 @@ class TransactionPage extends StatefulWidget {
 
 class _TransactionPageState extends State<TransactionPage> {
   final _formKey = GlobalKey<FormState>();
-
   final AppDb database = AppDb.instance;
 
   bool isExpense = true;
-  late int type;
+  late int type; // 1 income, 2 expense
 
-  List<String> list = ["Makan dan Jajan", "transportasi", "nonton film"];
-
-  late String dropDownValue = list.first;
-
-  TextEditingController amountController = TextEditingController();
-  TextEditingController dateController = TextEditingController();
-  TextEditingController detailController = TextEditingController();
+  final amountController = TextEditingController();
+  final dateController = TextEditingController();
+  final detailController = TextEditingController();
   Category? selectedCategory;
 
-  Future<List<Category>> getAllCategory(int type) async {
-    return await database.getAllCategoryRepo(type);
+  bool _loading = false;
+  bool get _editing => widget.id != null;
+
+  @override
+  void initState() {
+    super.initState();
+    type = 2; // default to Expense
+    if (_editing) {
+      _loadForEdit(widget.id!);
+    }
   }
 
-  Future insert(
+  @override
+  void dispose() {
+    amountController.dispose();
+    dateController.dispose();
+    detailController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadForEdit(int id) async {
+    setState(() => _loading = true);
+
+    // Get transaction row
+    final tx = await (database.select(
+      database.transactions,
+    )..where((t) => t.id.equals(id))).getSingle();
+
+    // Get its category to know type (1 income / 2 expense)
+    final cat = await (database.select(
+      database.categories,
+    )..where((c) => c.id.equals(tx.categoryId))).getSingle();
+
+    // Prefill controllers
+    detailController.text = tx.name;
+
+    // format amount with thousands (simple: let formatter reformat it by assigning digits only)
+    amountController.text = tx.amount.toString();
+
+    // date
+    dateController.text = DateFormat('yyyy-MM-dd').format(tx.transactionDate);
+
+    // set type & switch position
+    isExpense = (cat.type == 2);
+    type = cat.type;
+
+    // set selected category
+    selectedCategory = cat;
+
+    setState(() => _loading = false);
+  }
+
+  Future<List<Category>> _getAllCategory(int type) =>
+      database.getAllCategoryRepo(type);
+
+  Future<void> _insert(
     int amount,
     DateTime date,
     String nameDetail,
     int categoryId,
   ) async {
-    DateTime now = DateTime.now();
-    final row = await database
+    final now = DateTime.now();
+    await database
         .into(database.transactions)
         .insertReturning(
           TransactionsCompanion.insert(
@@ -48,214 +96,254 @@ class _TransactionPageState extends State<TransactionPage> {
             categoryId: categoryId,
             transactionDate: date,
             amount: amount,
-            createdAt: now,
-            updatedAt: now,
+            createdAt: Value(now),
+            updatedAt: Value(now),
           ),
         );
-    print(row.toString());
   }
 
-  @override
-  void initState() {
-    super.initState();
-    type = 2;
+  Future<void> _update(
+    int id,
+    int amount,
+    DateTime date,
+    String nameDetail,
+    int categoryId,
+  ) async {
+    await (database.update(
+      database.transactions,
+    )..where((t) => t.id.equals(id))).write(
+      TransactionsCompanion(
+        name: Value(nameDetail),
+        categoryId: Value(categoryId),
+        amount: Value(amount),
+        transactionDate: Value(date),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
   }
+
+  void _unfocus() => FocusManager.instance.primaryFocus?.unfocus();
 
   @override
   Widget build(BuildContext context) {
+    final title = _editing ? 'Edit Transaction' : 'Add Transaction';
+
     return GestureDetector(
-      behavior:
-          HitTestBehavior.translucent, // let taps pass through to children
-      onTap: unfocus,
+      behavior: HitTestBehavior.translucent,
+      onTap: _unfocus,
       child: Scaffold(
-        appBar: AppBar(title: Text("Add Transaction")),
-        body: SingleChildScrollView(
-          child: SafeArea(
-            child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Row(
-                      spacing: 10,
+        appBar: AppBar(title: Text(title)),
+        body: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : SingleChildScrollView(
+                child: SafeArea(
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Switch(
-                          value: isExpense,
-                          onChanged: (bool value) {
-                            setState(() {
-                              isExpense = value;
-                              type = (isExpense) ? 2 : 1;
-                              selectedCategory = null;
-                            });
-                          },
-                          inactiveTrackColor: Colors.green[200],
-                          inactiveThumbColor: Colors.green,
-                          activeThumbColor: Colors.red,
+                        // type switch
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Row(
+                            spacing: 10,
+                            children: [
+                              Switch(
+                                value: isExpense,
+                                onChanged: (bool value) {
+                                  setState(() {
+                                    isExpense = value;
+                                    type = value ? 2 : 1;
+                                    selectedCategory = null; // force re-pick
+                                  });
+                                },
+                                inactiveTrackColor: Colors.green[200],
+                                inactiveThumbColor: Colors.green,
+                                activeThumbColor: Colors.red,
+                              ),
+                              Text(
+                                isExpense ? "Expense" : "Income",
+                                style: const TextStyle(fontSize: 16),
+                              ),
+                            ],
+                          ),
                         ),
-                        Text(
-                          isExpense ? "Expense" : "Income",
-                          style: TextStyle(fontSize: 16),
+
+                        const SizedBox(height: 10),
+
+                        // amount
+                        FormField(
+                          initialValue: amountController.text,
+                          validator: (value) => (value?.isEmpty ?? true)
+                              ? 'Amount is required!'
+                              : null,
+                          builder: (field) => Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: TextFormField(
+                              onChanged: (v) => field.didChange(v),
+                              forceErrorText: field.errorText,
+                              controller: amountController,
+                              keyboardType: TextInputType.number,
+                              inputFormatters: [
+                                ThousandsFormatter(allowNegative: false),
+                              ],
+                              decoration: const InputDecoration(
+                                border: UnderlineInputBorder(),
+                                labelText: "Amount",
+                              ),
+                            ),
+                          ),
                         ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(height: 10),
-                  FormField(
-                    initialValue: amountController.text,
-                    validator: (value) {
-                      if (value?.isEmpty == true) {
-                        return 'Amount is required!';
-                      }
-                      return null;
-                    },
-                    builder: (field) => Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: TextFormField(
-                        onChanged: (value) => field.didChange(value),
-                        forceErrorText: field.errorText,
-                        controller: amountController,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          ThousandsFormatter(allowNegative: false),
-                        ],
-                        decoration: InputDecoration(
-                          border: UnderlineInputBorder(),
-                          labelText: "Amount",
-                        ),
-                      ),
-                    ),
-                  ),
-                  SizedBox(height: 20),
-                  FutureBuilder(
-                    future: getAllCategory(type),
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState == ConnectionState.waiting) {
-                        return Center(child: CircularProgressIndicator());
-                      } else {
-                        if (snapshot.hasData) {
-                          if (snapshot.data!.isNotEmpty) {
-                            selectedCategory = (selectedCategory == null)
-                                ? snapshot.data!.first
-                                : selectedCategory;
+
+                        const SizedBox(height: 20),
+
+                        // category
+                        FutureBuilder<List<Category>>(
+                          future: _getAllCategory(type),
+                          builder: (context, snapshot) {
+                            if (snapshot.connectionState ==
+                                ConnectionState.waiting) {
+                              return const Center(
+                                child: CircularProgressIndicator(),
+                              );
+                            }
+                            final items = snapshot.data ?? const <Category>[];
+                            if (items.isEmpty) {
+                              return const Center(child: Text("No categories"));
+                            }
+
+                            // Ensure selectedCategory is part of current list; otherwise pick first.
+                            final selected =
+                                items
+                                    .where((e) => e.id == selectedCategory?.id)
+                                    .isNotEmpty
+                                ? selectedCategory
+                                : items.first;
+                            selectedCategory = selected;
+
                             return Padding(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 16,
                               ),
                               child: DropdownButtonFormField<Category>(
                                 isExpanded: true,
-                                initialValue: (selectedCategory == null)
-                                    ? snapshot.data!.first
-                                    : selectedCategory,
-                                icon: Icon(Icons.arrow_downward),
+                                value: selected,
+                                icon: const Icon(Icons.arrow_downward),
                                 decoration: const InputDecoration(
                                   labelText: 'Category',
                                   border: UnderlineInputBorder(),
                                 ),
-                                items: snapshot.data!.map((Category item) {
-                                  return DropdownMenuItem<Category>(
-                                    value: item,
-                                    child: Text(item.name),
-                                  );
-                                }).toList(),
+                                items: [
+                                  for (final item in items)
+                                    DropdownMenuItem<Category>(
+                                      value: item,
+                                      child: Text(item.name),
+                                    ),
+                                ],
                                 onChanged: (Category? value) {
-                                  setState(() {
-                                    selectedCategory = value;
-                                  });
+                                  setState(() => selectedCategory = value);
                                 },
                               ),
                             );
-                          } else {
-                            return Center(child: Text("Data kosong"));
-                          }
-                        } else {
-                          return Center(child: Text("Tidak ada data"));
-                        }
-                      }
-                    },
-                  ),
-                  SizedBox(height: 20),
-                  FormField(
-                    initialValue: dateController.text,
-                    validator: (value) {
-                      if (value?.isEmpty == true) {
-                        return 'Date is required!';
-                      }
-                      return null;
-                    },
-                    builder: (field) => Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: TextFormField(
-                        forceErrorText: field.errorText,
-                        readOnly: true,
-                        controller: dateController,
-                        decoration: InputDecoration(labelText: "Enter Date"),
-                        onTap: () async {
-                          DateTime? pickedDate = await showDatePicker(
-                            context: context,
-                            initialDate:
-                                DateTime.tryParse(dateController.text) ??
-                                DateTime.now(),
-                            firstDate: DateTime(2020),
-                            lastDate: DateTime.now(),
-                          );
-
-                          if (pickedDate != null) {
-                            String formattedDate = DateFormat(
-                              "yyyy-MM-dd",
-                            ).format(pickedDate);
-                            dateController.text = formattedDate;
-                            field.didChange(formattedDate);
-                          }
-                        },
-                      ),
-                    ),
-                  ),
-                  SizedBox(height: 20),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: TextFormField(
-                      controller: detailController,
-                      decoration: InputDecoration(
-                        border: UnderlineInputBorder(),
-                        labelText: "Detail",
-                      ),
-                    ),
-                  ),
-                  SizedBox(height: 25),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        style: ButtonStyle(
-                          backgroundColor: WidgetStateColor.resolveWith((
-                            states,
-                          ) {
-                            return ThemeDataCustom.primary;
-                          }),
+                          },
                         ),
-                        onPressed: () {
-                          if (_formKey.currentState!.validate()) {
-                            insert(
-                              intParse(amountController.text) ?? 0,
-                              DateTime.parse(dateController.text),
-                              detailController.text,
-                              selectedCategory!.id,
-                            );
-                            Navigator.pop(context, true);
-                          }
-                        },
-                        child: Text("Save"),
-                      ),
+
+                        const SizedBox(height: 20),
+
+                        // date
+                        FormField(
+                          initialValue: dateController.text,
+                          validator: (value) => (value?.isEmpty ?? true)
+                              ? 'Date is required!'
+                              : null,
+                          builder: (field) => Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: TextFormField(
+                              forceErrorText: field.errorText,
+                              readOnly: true,
+                              controller: dateController,
+                              decoration: const InputDecoration(
+                                labelText: "Enter Date",
+                              ),
+                              onTap: () async {
+                                final initial =
+                                    DateTime.tryParse(dateController.text) ??
+                                    DateTime.now();
+                                final pickedDate = await showDatePicker(
+                                  context: context,
+                                  initialDate: initial,
+                                  firstDate: DateTime(2020),
+                                  lastDate: DateTime.now(),
+                                );
+                                if (pickedDate != null) {
+                                  final formatted = DateFormat(
+                                    "yyyy-MM-dd",
+                                  ).format(pickedDate);
+                                  dateController.text = formatted;
+                                  field.didChange(formatted);
+                                }
+                              },
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(height: 20),
+
+                        // detail
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: TextFormField(
+                            controller: detailController,
+                            decoration: const InputDecoration(
+                              border: UnderlineInputBorder(),
+                              labelText: "Detail",
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(height: 25),
+
+                        // save/update
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton(
+                              onPressed: () async {
+                                if (!_formKey.currentState!.validate()) return;
+                                final amount =
+                                    intParse(amountController.text) ?? 0;
+                                final date = DateTime.parse(
+                                  dateController.text,
+                                );
+                                final name = detailController.text;
+                                final catId = selectedCategory!.id;
+
+                                if (_editing) {
+                                  await _update(
+                                    widget.id!,
+                                    amount,
+                                    date,
+                                    name,
+                                    catId,
+                                  );
+                                } else {
+                                  await _insert(amount, date, name, catId);
+                                }
+                                if (!mounted) return;
+                                Navigator.pop(context, true);
+                              },
+                              child: Text(_editing ? "Update" : "Save"),
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(height: 16),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
-            ),
-          ),
-        ),
       ),
     );
   }
